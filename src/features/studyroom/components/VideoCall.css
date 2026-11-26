@@ -1,0 +1,146 @@
+
+.video-call-card {
+  background: white;
+  border-radius: 14px;
+  padding: 24px;
+  margin: 24px 0;
+  border: 1px solid #e5e7eb;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+}
+
+.video-call-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.video-call-header h2 {
+  margin: 0 0 6px;
+  color: #1f2937;
+}
+
+.video-call-header p,
+.video-start-section p {
+  color: #6b7280;
+  margin: 0;
+}
+
+.video-status {
+  background: #f3f4f6;
+  color: #6b7280;
+  padding: 7px 12px;
+  border-radius: 20px;
+  font-size: 13px;
+}
+
+.video-status.connected {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.video-start-section {
+  text-align: center;
+  padding: 35px 10px;
+}
+
+.video-start-btn,
+.video-controls button {
+  border: none;
+  border-radius: 8px;
+  padding: 11px 18px;
+  cursor: pointer;
+  font-weight: 600;
+  margin-top: 18px;
+}
+
+.video-start-btn {
+  background: #4f46e5;
+  color: white;
+}
+
+.video-start-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.video-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 16px;
+}
+
+.video-tile {
+  position: relative;
+  background: #111827;
+  border-radius: 12px;
+  overflow: hidden;
+  aspect-ratio: 16 / 9;
+}
+
+.video-tile video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.video-tile-label {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  background: rgba(0, 0, 0, 0.65);
+  color: white;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.video-controls {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 20px;
+}
+
+.video-controls button {
+  margin-top: 0;
+}
+
+.camera-on {
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
+.camera-off {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.video-controls .video-leave-btn {
+  background: #dc2626;
+  color: white;
+}
+
+.video-error {
+  color: #dc2626;
+  margin-top: 15px;
+  font-size: 14px;
+}
+
+@media (max-width: 600px) {
+  .video-call-card {
+    padding: 16px;
+  }
+
+  .video-call-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .video-grid {
+    grid-template-columns: 1fr;
+  }
+}

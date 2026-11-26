@@ -1,8 +1,8 @@
-
 import { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
+import VideoCall from "../components/VideoCall";
 
 import { db, auth } from "../../../firebase";
 import "./RoomPage.css";
@@ -11,7 +11,7 @@ import {
   startSharedTimer,
   pauseSharedTimer,
   resetSharedTimer,
-  completeSharedTimer
+  completeSharedTimer,
 } from "../services/sharedTimerService";
 
 import { connectToRoomPresence } from "../services/presenceService";
@@ -65,7 +65,7 @@ function RoomPage() {
         if (snapshot.exists()) {
           setRoom({
             id: snapshot.id,
-            ...snapshot.data()
+            ...snapshot.data(),
           });
           setError("");
         } else {
@@ -79,7 +79,7 @@ function RoomPage() {
         console.error("Error fetching room:", error);
         setError(error.message || "Unable to load room.");
         setLoading(false);
-      }
+      },
     );
 
     return () => unsubscribe();
@@ -94,7 +94,7 @@ function RoomPage() {
       currentUser.uid,
       (presenceData) => {
         setPresence(presenceData);
-      }
+      },
     );
 
     return () => unsubscribe();
@@ -103,11 +103,7 @@ function RoomPage() {
   // Reset completion guard when timer changes
   useEffect(() => {
     completionInProgress.current = false;
-  }, [
-    room?.timer?.endTime,
-    room?.timer?.mode,
-    room?.timer?.status
-  ]);
+  }, [room?.timer?.endTime, room?.timer?.mode, room?.timer?.status]);
 
   // Real-time countdown
   useEffect(() => {
@@ -115,8 +111,7 @@ function RoomPage() {
 
     if (!timer || timer.status !== "running") {
       setSecondsLeft(
-        timer?.remainingSeconds ??
-        (timer?.mode === "break" ? 5 * 60 : 25 * 60)
+        timer?.remainingSeconds ?? (timer?.mode === "break" ? 5 * 60 : 25 * 60),
       );
 
       return;
@@ -127,7 +122,7 @@ function RoomPage() {
     const updateCountdown = () => {
       const remaining = Math.max(
         0,
-        Math.ceil((timer.endTime - Date.now()) / 1000)
+        Math.ceil((timer.endTime - Date.now()) / 1000),
       );
 
       setSecondsLeft(remaining);
@@ -149,7 +144,7 @@ function RoomPage() {
             console.error("Timer completion error:", error);
 
             setTimerMessage(
-              `Timer completion failed: ${error.code || error.message}`
+              `Timer completion failed: ${error.code || error.message}`,
             );
 
             completionInProgress.current = false;
@@ -162,7 +157,6 @@ function RoomPage() {
     const interval = setInterval(updateCountdown, 1000);
 
     return () => clearInterval(interval);
-
   }, [
     room?.timer?.status,
     room?.timer?.endTime,
@@ -170,7 +164,7 @@ function RoomPage() {
     room?.timer?.remainingSeconds,
     isHost,
     currentUser,
-    roomId
+    roomId,
   ]);
 
   // Start / Pause timer
@@ -188,13 +182,10 @@ function RoomPage() {
       } else {
         await startSharedTimer(roomId, currentUser.uid);
       }
-
     } catch (error) {
       console.error("Timer error:", error);
 
-      setTimerMessage(
-        `Unable to update timer: ${error.code || error.message}`
-      );
+      setTimerMessage(`Unable to update timer: ${error.code || error.message}`);
     }
   };
 
@@ -209,13 +200,10 @@ function RoomPage() {
       }
 
       await resetSharedTimer(roomId, currentUser.uid);
-
     } catch (error) {
       console.error("Reset error:", error);
 
-      setTimerMessage(
-        `Unable to reset timer: ${error.code || error.message}`
-      );
+      setTimerMessage(`Unable to reset timer: ${error.code || error.message}`);
     }
   };
 
@@ -241,11 +229,7 @@ function RoomPage() {
 
   // Loading screen
   if (loading) {
-    return (
-      <div className="room-message">
-        Loading room...
-      </div>
-    );
+    return <div className="room-message">Loading room...</div>;
   }
 
   // Error screen
@@ -254,28 +238,21 @@ function RoomPage() {
       <div className="room-message">
         {error || "Room not found"}
 
-        <button onClick={handleLeaveRoom}>
-          Go Back
-        </button>
+        <button onClick={handleLeaveRoom}>Go Back</button>
       </div>
     );
   }
 
   return (
     <div className="room-page">
-
       {/* ROOM HEADER */}
       <div className="room-header">
         <div>
           <h1>{room.roomName}</h1>
-          <p>
-            Welcome to your collaborative study space!
-          </p>
+          <p>Welcome to your collaborative study space!</p>
         </div>
 
-        <button onClick={handleLeaveRoom}>
-          Leave Room
-        </button>
+        <button onClick={handleLeaveRoom}>Leave Room</button>
       </div>
 
       {/* ROOM INFORMATION */}
@@ -286,54 +263,38 @@ function RoomPage() {
           Room ID: <strong>{room.id}</strong>
         </p>
 
-        <button onClick={copyRoomId}>
-          Copy Room ID
-        </button>
+        <button onClick={copyRoomId}>Copy Room ID</button>
 
-        <p>
-          Status: {room.isActive ? "Active" : "Inactive"}
-        </p>
+        <p>Status: {room.isActive ? "Active" : "Inactive"}</p>
       </div>
+      {/* VIDEO CALL */}
+      <VideoCall roomId={roomId} />
 
       {/* SHARED POMODORO TIMER */}
       <div className="shared-timer-card">
-
         <h2>Shared Study Timer</h2>
 
         <p className="timer-mode">
-          {timerMode === "focus"
-            ? "🎯 Focus Time"
-            : "☕ Break Time"}
+          {timerMode === "focus" ? "🎯 Focus Time" : "☕ Break Time"}
         </p>
 
         <div className="shared-timer-display">
-          {String(minutes).padStart(2, "0")}:
-          {String(seconds).padStart(2, "0")}
+          {String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}
         </div>
 
         <p className="shared-timer-status">
-          {timerStatus === "running"
-            ? "Timer is running"
-            : "Timer is paused"}
+          {timerStatus === "running" ? "Timer is running" : "Timer is paused"}
         </p>
 
         {isHost ? (
           <div className="shared-timer-controls">
-
-            <button
-              onClick={handleTimerStartPause}
-              disabled={!room.isActive}
-            >
+            <button onClick={handleTimerStartPause} disabled={!room.isActive}>
               {timerStatus === "running" ? "Pause" : "Start"}
             </button>
 
-            <button
-              onClick={handleTimerReset}
-              disabled={!room.isActive}
-            >
+            <button onClick={handleTimerReset} disabled={!room.isActive}>
               Reset
             </button>
-
           </div>
         ) : (
           <p className="host-notice">
@@ -341,24 +302,15 @@ function RoomPage() {
           </p>
         )}
 
-        {timerMessage && (
-          <p className="room-message">
-            {timerMessage}
-          </p>
-        )}
-
+        {timerMessage && <p className="room-message">{timerMessage}</p>}
       </div>
 
       {/* ROOM MEMBERS */}
       <div className="members-card">
-
-        <h2>
-          Room Members ({room.members?.length || 0})
-        </h2>
+        <h2>Room Members ({room.members?.length || 0})</h2>
 
         {room.members?.map((member, index) => (
           <div className="member-item" key={member}>
-
             <div className="member-avatar">
               {member === room.createdBy ? "H" : "S"}
             </div>
@@ -370,11 +322,7 @@ function RoomPage() {
                   : `Member ${index + 1}`}
               </h4>
 
-              <p>
-                {member === room.createdBy
-                  ? "Host"
-                  : "Participant"}
-              </p>
+              <p>{member === room.createdBy ? "Host" : "Participant"}</p>
             </div>
 
             <span
@@ -386,12 +334,9 @@ function RoomPage() {
 
               {presence[member]?.online ? "Online" : "Offline"}
             </span>
-
           </div>
         ))}
-
       </div>
-
     </div>
   );
 }

@@ -10,6 +10,57 @@ import {
 } from "firebase/firestore";
 import "./Onboarding.css";
 
+const ENGINEERING_SUBJECTS = [
+  "Advanced Database Management Systems",
+  "Advanced Java Programming",
+  "Artificial Intelligence",
+  "Basic Electrical Engineering",
+  "Basic Electronics Engineering",
+  "Big Data Analytics",
+  "Calculus",
+  "Cloud Computing",
+  "Computer Architecture",
+  "Computer Graphics",
+  "Computer Networks",
+  "Computer Organization",
+  "Computer Programming",
+  "Control Systems",
+  "Data Analytics",
+  "Data Communication",
+  "Data Mining",
+  "Data Structures",
+  "Database Management Systems",
+  "Design and Analysis of Algorithms",
+  "Digital Electronics",
+  "Digital Signal Processing",
+  "Discrete Mathematics",
+  "Electrical Machines",
+  "Electromagnetic Theory",
+  "Engineering Chemistry",
+  "Engineering Drawing",
+  "Engineering Mathematics",
+  "Engineering Mechanics",
+  "Engineering Physics",
+  "Environmental Engineering",
+  "Environmental Science",
+  "Fluid Mechanics",
+  "Human Values and Professional Ethics",
+  "Machine Learning",
+  "Microprocessors",
+  "Mobile Application Development",
+  "Network Security",
+  "Object Oriented Programming",
+  "Operating Systems",
+  "Probability and Statistics",
+  "Python Programming",
+  "Software Engineering",
+  "Software Testing",
+  "Structural Engineering",
+  "Theory of Computation",
+  "Thermodynamics",
+  "Web Development"
+].sort((a, b) => a.localeCompare(b));
+
 function Onboarding() {
   const navigate = useNavigate();
 
@@ -20,9 +71,11 @@ function Onboarding() {
     year: "2nd Year",
     studyGoal: "3 hours",
     studyTime: "Evening",
-    subjects: ""
+    subjects: []
   });
 
+  const [subjectSearch, setSubjectSearch] = useState("");
+  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -31,6 +84,31 @@ function Onboarding() {
       ...profile,
       [e.target.name]: e.target.value
     });
+  };
+
+  const filteredSubjects = ENGINEERING_SUBJECTS.filter(
+    (subject) =>
+      subject.toLowerCase().includes(subjectSearch.trim().toLowerCase()) &&
+      !profile.subjects.includes(subject)
+  );
+
+  const handleSubjectSelect = (subject) => {
+    setProfile((previous) => ({
+      ...previous,
+      subjects: [...previous.subjects, subject]
+    }));
+
+    setSubjectSearch("");
+    setDropdownOpen(false);
+  };
+
+  const removeSubject = (subjectToRemove) => {
+    setProfile((previous) => ({
+      ...previous,
+      subjects: previous.subjects.filter(
+        (subject) => subject !== subjectToRemove
+      )
+    }));
   };
 
   const handleSubmit = async (e) => {
@@ -44,6 +122,11 @@ function Onboarding() {
       return;
     }
 
+    if (profile.subjects.length === 0) {
+      setError("Please select at least one subject.");
+      return;
+    }
+
     try {
       setLoading(true);
 
@@ -52,6 +135,7 @@ function Onboarding() {
 
       const profileData = {
         ...profile,
+        subjects: profile.subjects.join(", "),
         email: user.email,
         updatedAt: serverTimestamp()
       };
@@ -64,10 +148,10 @@ function Onboarding() {
 
       const chatProfileRef = doc(db, "chatProfiles", user.uid);
 
-await setDoc(chatProfileRef, {
-  displayName: profileData.fullName,
-  updatedAt: serverTimestamp()
-}, { merge: true });
+      await setDoc(chatProfileRef, {
+        displayName: profileData.fullName,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
 
       navigate("/dashboard");
 
@@ -118,6 +202,10 @@ await setDoc(chatProfileRef, {
             <option>Information Technology</option>
             <option>Artificial Intelligence and ML</option>
             <option>Electronics and Communication</option>
+            <option>Electrical Engineering</option>
+            <option>Mechanical Engineering</option>
+            <option>Civil Engineering</option>
+            <option>Chemical Engineering</option>
             <option>Other</option>
           </select>
 
@@ -155,17 +243,63 @@ await setDoc(chatProfileRef, {
           </select>
 
           <label>Current Subjects</label>
-          <input
-            type="text"
-            name="subjects"
-            placeholder="e.g. DSA, DBMS, Operating Systems"
-            value={profile.subjects}
-            onChange={handleChange}
-            required
-          />
+
+          <div className="subject-selector">
+            <input
+              type="text"
+              placeholder="Search subjects, e.g. Data..."
+              value={subjectSearch}
+              onFocus={() => setDropdownOpen(true)}
+              onChange={(e) => {
+                setSubjectSearch(e.target.value);
+                setDropdownOpen(true);
+              }}
+              autoComplete="off"
+            />
+
+            {dropdownOpen && (
+              <div className="subject-dropdown">
+                {filteredSubjects.length > 0 ? (
+                  filteredSubjects.map((subject) => (
+                    <button
+                      type="button"
+                      key={subject}
+                      className="subject-option"
+                      onClick={() => handleSubjectSelect(subject)}
+                    >
+                      {subject}
+                    </button>
+                  ))
+                ) : (
+                  <p className="no-subjects">
+                    No matching subjects found.
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="selected-subjects">
+            {profile.subjects.map((subject) => (
+              <span className="subject-tag" key={subject}>
+                {subject}
+                <button
+                  type="button"
+                  onClick={() => removeSubject(subject)}
+                  aria-label={`Remove ${subject}`}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+
+          <small className="subject-help">
+            Search and select multiple subjects. You can remove any selection.
+          </small>
 
           {error && (
-            <p style={{ color: "red" }}>{error}</p>
+            <p style={{ color: "#f87171" }}>{error}</p>
           )}
 
           <button
