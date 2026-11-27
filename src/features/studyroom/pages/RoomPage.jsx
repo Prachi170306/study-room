@@ -1,11 +1,15 @@
+
 import { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
 import VideoCall from "../components/VideoCall";
+import StudyRoomChat from "../components/StudyRoomChat";
 
 import { db, auth } from "../../../firebase";
 import "./RoomPage.css";
+
+import { getStudentDisplayName } from "../services/studyRoomChatService";
 
 import {
   startSharedTimer,
@@ -27,6 +31,9 @@ function RoomPage() {
 
   // Authentication state
   const [currentUser, setCurrentUser] = useState(auth.currentUser);
+
+  // Student names
+  const [memberNames, setMemberNames] = useState({});
 
   // Timer states
   const [secondsLeft, setSecondsLeft] = useState(25 * 60);
@@ -79,11 +86,44 @@ function RoomPage() {
         console.error("Error fetching room:", error);
         setError(error.message || "Unable to load room.");
         setLoading(false);
-      },
+      }
     );
 
     return () => unsubscribe();
   }, [roomId]);
+
+  // Fetch actual names of room members
+  useEffect(() => {
+    if (!room?.members?.length) {
+      setMemberNames({});
+      return;
+    }
+
+    let cancelled = false;
+
+    const fetchMemberNames = async () => {
+      try {
+        const entries = await Promise.all(
+          room.members.map(async (memberId) => {
+            const name = await getStudentDisplayName(memberId);
+            return [memberId, name];
+          })
+        );
+
+        if (!cancelled) {
+          setMemberNames(Object.fromEntries(entries));
+        }
+      } catch (error) {
+        console.error("Error fetching member names:", error);
+      }
+    };
+
+    fetchMemberNames();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [room?.members]);
 
   // Connect current user to Realtime Database presence
   useEffect(() => {
@@ -94,7 +134,7 @@ function RoomPage() {
       currentUser.uid,
       (presenceData) => {
         setPresence(presenceData);
-      },
+      }
     );
 
     return () => unsubscribe();
@@ -111,7 +151,7 @@ function RoomPage() {
 
     if (!timer || timer.status !== "running") {
       setSecondsLeft(
-        timer?.remainingSeconds ?? (timer?.mode === "break" ? 5 * 60 : 25 * 60),
+        timer?.remainingSeconds ?? (timer?.mode === "break" ? 5 * 60 : 25 * 60)
       );
 
       return;
@@ -122,7 +162,7 @@ function RoomPage() {
     const updateCountdown = () => {
       const remaining = Math.max(
         0,
-        Math.ceil((timer.endTime - Date.now()) / 1000),
+        Math.ceil((timer.endTime - Date.now()) / 1000)
       );
 
       setSecondsLeft(remaining);
@@ -144,7 +184,7 @@ function RoomPage() {
             console.error("Timer completion error:", error);
 
             setTimerMessage(
-              `Timer completion failed: ${error.code || error.message}`,
+              `Timer completion failed: ${error.code || error.message}`
             );
 
             completionInProgress.current = false;
@@ -237,7 +277,6 @@ function RoomPage() {
     return (
       <div className="room-message">
         {error || "Room not found"}
-
         <button onClick={handleLeaveRoom}>Go Back</button>
       </div>
     );
@@ -267,8 +306,12 @@ function RoomPage() {
 
         <p>Status: {room.isActive ? "Active" : "Inactive"}</p>
       </div>
+
       {/* VIDEO CALL */}
       <VideoCall roomId={roomId} />
+
+      {/* STUDY ROOM LIVE CHAT */}
+      <StudyRoomChat roomId={roomId} />
 
       {/* SHARED POMODORO TIMER */}
       <div className="shared-timer-card">
@@ -279,7 +322,8 @@ function RoomPage() {
         </p>
 
         <div className="shared-timer-display">
-          {String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}
+          {String(minutes).padStart(2, "0")}:
+          {String(seconds).padStart(2, "0")}
         </div>
 
         <p className="shared-timer-status">
@@ -309,33 +353,32 @@ function RoomPage() {
       <div className="members-card">
         <h2>Room Members ({room.members?.length || 0})</h2>
 
-        {room.members?.map((member, index) => (
-          <div className="member-item" key={member}>
-            <div className="member-avatar">
-              {member === room.createdBy ? "H" : "S"}
+        {room.members?.map((member) => {
+          const studentName = memberNames[member] || "Student";
+          const isMemberHost = member === room.createdBy;
+
+          return (
+            <div className="member-item" key={member}>
+              <div className="member-avatar">
+                {studentName.charAt(0).toUpperCase()}
+              </div>
+
+              <div>
+                <h4>{studentName}</h4>
+                <p>{isMemberHost ? "Host" : "Participant"}</p>
+              </div>
+
+              <span
+                className={`online-status ${
+                  presence[member]?.online ? "online" : "offline"
+                }`}
+              >
+                <span className="status-dot"></span>
+                {presence[member]?.online ? "Online" : "Offline"}
+              </span>
             </div>
-
-            <div>
-              <h4>
-                {member === room.createdBy
-                  ? "Room Host"
-                  : `Member ${index + 1}`}
-              </h4>
-
-              <p>{member === room.createdBy ? "Host" : "Participant"}</p>
-            </div>
-
-            <span
-              className={`online-status ${
-                presence[member]?.online ? "online" : "offline"
-              }`}
-            >
-              <span className="status-dot"></span>
-
-              {presence[member]?.online ? "Online" : "Offline"}
-            </span>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

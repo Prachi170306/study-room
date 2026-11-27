@@ -8,9 +8,10 @@ import {
 } from "livekit-client";
 
 import { auth } from "../../../firebase";
+import { getStudentDisplayName } from "../services/studyRoomChatService";
 import "./VideoCall.css";
 
-function VideoTile({ track, identity, isLocal }) {
+function VideoTile({ track, identity, isLocal, displayName }) {
   const videoRef = useRef(null);
 
   useEffect(() => {
@@ -35,7 +36,7 @@ function VideoTile({ track, identity, isLocal }) {
       />
 
       <div className="video-tile-label">
-        {isLocal ? "You" : `Participant ${identity.slice(0, 6)}`}
+        {isLocal ? "You" : displayName || "Student"}
       </div>
     </div>
   );
@@ -46,10 +47,58 @@ function VideoCall({ roomId }) {
   const localTrackRef = useRef(null);
 
   const [videoTracks, setVideoTracks] = useState([]);
+  const [participantNames, setParticipantNames] = useState({});
+
   const [connected, setConnected] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [cameraOn, setCameraOn] = useState(true);
   const [error, setError] = useState("");
+
+  // Fetch actual names for remote video participants
+  useEffect(() => {
+    let cancelled = false;
+
+    const remoteIdentities = [
+      ...new Set(
+        videoTracks
+          .filter((item) => !item.isLocal)
+          .map((item) => item.identity)
+          .filter(Boolean)
+      )
+    ];
+
+    const missingIdentities = remoteIdentities.filter(
+      (identity) => !participantNames[identity]
+    );
+
+    if (missingIdentities.length === 0) {
+      return;
+    }
+
+    const fetchNames = async () => {
+      const entries = await Promise.all(
+        missingIdentities.map(async (identity) => {
+          const name = await getStudentDisplayName(identity);
+          return [identity, name];
+        })
+      );
+
+      if (!cancelled) {
+        setParticipantNames((previous) => ({
+          ...previous,
+          ...Object.fromEntries(entries)
+        }));
+      }
+    };
+
+    fetchNames().catch((err) => {
+      console.error("Error fetching video participant names:", err);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [videoTracks, participantNames]);
 
   const addVideoTrack = (track, identity, isLocal = false) => {
     if (track.kind !== Track.Kind.Video) return;
@@ -144,6 +193,7 @@ function VideoCall({ roomId }) {
       livekitRoom.on(RoomEvent.Disconnected, () => {
         setConnected(false);
         setVideoTracks([]);
+        setParticipantNames({});
       });
 
       // Connect to LiveKit
@@ -203,6 +253,7 @@ function VideoCall({ roomId }) {
 
       localTrackRef.current = null;
       setVideoTracks([]);
+      setParticipantNames({});
 
     } finally {
       setConnecting(false);
@@ -241,6 +292,7 @@ function VideoCall({ roomId }) {
       localTrackRef.current = null;
 
       setVideoTracks([]);
+      setParticipantNames({});
       setConnected(false);
       setCameraOn(true);
       setError("");
@@ -302,6 +354,7 @@ function VideoCall({ roomId }) {
                 track={item.track}
                 identity={item.identity}
                 isLocal={item.isLocal}
+                displayName={participantNames[item.identity]}
               />
             ))}
 

@@ -281,6 +281,25 @@ service cloud.firestore {
 
         allow update, delete: if false;
       }
+      match /messages/{messageId} {
+  allow read: if request.auth != null
+              && request.auth.uid in
+                 get(/databases/$(database)/documents/studyRooms/$(roomId))
+                 .data.members;
+
+  allow create: if request.auth != null
+                && request.auth.uid in
+                   get(/databases/$(database)/documents/studyRooms/$(roomId))
+                   .data.members
+                && request.resource.data.senderId == request.auth.uid
+                && request.resource.data.senderName is string
+                && request.resource.data.text is string
+                && request.resource.data.text.size() > 0
+                && request.resource.data.text.size() <= 5000
+                && request.resource.data.createdAt is timestamp;
+
+  allow update, delete: if false;
+}
     }
 
     // Collection-group access for a user's study sessions.
