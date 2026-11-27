@@ -142,12 +142,23 @@ export default function ResourceLibrary() {
   }
 
   const handleDeleteResource = async (resource) => {
-    try {
-      await deleteResource(resource)
-    } catch (err) {
-      alert(err.message || 'Unable to delete resource.')
-    }
+  const previousResources = resources
+
+  // Immediately remove the card from the screen.
+  setResources((current) =>
+    current.filter((item) => item.id !== resource.id)
+  )
+
+  try {
+    await deleteResource(resource)
+  } catch (err) {
+    // Restore the resource if deletion fails.
+    setResources(previousResources)
+
+    console.error('Resource deletion failed:', err)
+    alert(err.message || 'Unable to delete resource.')
   }
+}
 
   const handleUpload = async (resource) => {
     try {
