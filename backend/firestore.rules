@@ -119,6 +119,7 @@ service cloud.firestore {
       }
     }
 
+    
     // StudySphere Resource Library
     match /resources/{resourceId} {
       allow read: if request.auth != null;
@@ -130,12 +131,34 @@ service cloud.firestore {
                     && request.resource.data.title.size() <= 200
                     && request.resource.data.description is string
                     && (
+                      // New Cloudinary uploads
+                      (
+                        request.resource.data.fileStorage == 'cloudinary'
+                        && request.resource.data.fileUrl is string
+                        && request.resource.data.fileUrl.matches(
+                          'https://res.cloudinary.com/.*'
+                        )
+                        && request.resource.data.publicId is string
+                        && request.resource.data.publicId.size() > 0
+                        && request.resource.data.resourceType in ['image', 'raw']
+                        && request.resource.data.year is string
+                        && request.resource.data.year.size() > 0
+                        && request.resource.data.branch is string
+                        && request.resource.data.branch.size() > 0
+                        && request.resource.data.section is string
+                        && request.resource.data.section.size() > 0
+                        && request.resource.data.subject is string
+                        && request.resource.data.subject.size() > 0
+                      )
+                      ||
+                      // Older IndexedDB uploads
                       (
                         request.resource.data.fileStorage == 'indexeddb'
                         && request.resource.data.fileId is string
                         && request.resource.data.fileId.size() > 0
                       )
                       ||
+                      // Older Firebase Storage uploads
                       (
                         request.resource.data.filePath is string
                         && request.resource.data.filePath.matches(
@@ -154,8 +177,10 @@ service cloud.firestore {
       allow update: if false;
 
       allow delete: if request.auth != null
-                    && resource.data.ownerId == request.auth.uid;
+              && resource.data.ownerId == request.auth.uid
+              && resource.data.fileStorage != 'cloudinary';
     }
+
 
 
     // Doubt Corner

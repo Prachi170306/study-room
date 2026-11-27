@@ -23,7 +23,7 @@ function Profile() {
   const [profile, setProfile] = useState({
     fullName: "",
     college: "",
-    course: "",
+    branch: "",
     year: "",
     bio: "",
     subjects: "",
@@ -62,7 +62,7 @@ function Profile() {
           setProfile({
             fullName: data.fullName || currentUser.displayName || "",
             college: data.college || "",
-            course: data.course || "",
+            branch: data.branch || data.course || "",
             year: data.year || "",
             bio: data.bio || "",
             subjects: Array.isArray(data.subjects)
@@ -308,15 +308,14 @@ function Profile() {
                     placeholder="Enter your college"
                   />
                 </div>
-
                 <div className="profile-field">
-                  <label>Course / Degree</label>
+                  <label>Branch</label>
                   <input
-                    name="course"
-                    value={profile.course}
+                    name="branch"
+                    value={profile.branch}
                     onChange={handleChange}
                     disabled={!editing}
-                    placeholder="e.g. B.Tech CSE"
+                    placeholder="e.g. Computer Science and Engineering"
                   />
                 </div>
 

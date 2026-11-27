@@ -1,3 +1,4 @@
+
 import {
   collection,
   addDoc,
@@ -14,6 +15,7 @@ import { auth, db, storage } from '../../../firebase'
 
 const resourcesCollection = collection(db, 'resources')
 
+// Keep IndexedDB support for resources uploaded by the older system.
 const DB_NAME = 'studysphere-resources'
 const STORE_NAME = 'files'
 
@@ -23,6 +25,7 @@ const openResourceDB = () =>
 
     request.onupgradeneeded = () => {
       const database = request.result
+
       if (!database.objectStoreNames.contains(STORE_NAME)) {
         database.createObjectStore(STORE_NAME, { keyPath: 'id' })
       }
@@ -31,36 +34,6 @@ const openResourceDB = () =>
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
   })
-
-const saveLocalFile = async (id, file) => {
-  const database = await openResourceDB()
-
-  return new Promise((resolve, reject) => {
-    const transaction = database.transaction(STORE_NAME, 'readwrite')
-
-    transaction.objectStore(STORE_NAME).put({
-      id,
-      blob: file,
-      name: file.name,
-      type: file.type,
-    })
-
-    transaction.oncomplete = () => {
-      database.close()
-      resolve()
-    }
-
-    transaction.onerror = () => {
-      database.close()
-      reject(transaction.error)
-    }
-
-    transaction.onabort = () => {
-      database.close()
-      reject(transaction.error)
-    }
-  })
-}
 
 export const getResourceFile = async (id) => {
   const database = await openResourceDB()
@@ -99,61 +72,172 @@ const deleteLocalFile = async (id) => {
       database.close()
       reject(transaction.error)
     }
+
+    transaction.onabort = () => {
+      database.close()
+      reject(transaction.error)
+    }
   })
 }
 
+// Subscribe to all shared resources.
 export const subscribeToResources = (onData, onError) => {
-  const q = query(resourcesCollection, orderBy('createdAt', 'desc'))
+  const q = query(
+    resourcesCollection,
+    orderBy('createdAt', 'desc')
+  )
 
   return onSnapshot(
     q,
     (snapshot) => {
-      onData(snapshot.docs.map((item) => ({
-        id: item.id,
-        ...item.data(),
-      })))
+      onData(
+        snapshot.docs.map((item) => ({
+          id: item.id,
+          ...item.data(),
+        }))
+      )
     },
     onError
   )
 }
 
-export const addResource = async ({ title, description, file }) => {
-  const user = auth.currentUser
+// Upload a file using a server-generated Cloudinary signature.
+const uploadToCloudinary = async (file, user) => {
+  const idToken = await user.getIdToken()
 
-  if (!user) throw new Error('Please sign in before uploading.')
-  if (!file) throw new Error('Please select a file.')
-
-  const fileId = crypto.randomUUID()
-
-  await saveLocalFile(fileId, file)
-
-  try {
-    const resource = {
-      title,
-      description,
-      fileId,
-      fileName: file.name,
+  const signatureResponse = await fetch('/api/cloudinary-signature', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({
       fileType: file.type,
-      fileStorage: 'indexeddb',
-      ownerId: user.uid,
-      uploaderName:
-        user.displayName || user.email?.split('@')[0] || 'Student',
-      createdAt: serverTimestamp(),
-    }
+    }),
+  })
 
-    const result = await addDoc(resourcesCollection, resource)
+  const signatureData = await signatureResponse.json()
 
-    return {
-      id: result.id,
-      ...resource,
-      createdAt: new Date().toISOString(),
+  if (!signatureResponse.ok) {
+    throw new Error(
+      signatureData.error || 'Unable to prepare file upload.'
+    )
+  }
+
+  const {
+    signature,
+    timestamp,
+    apiKey,
+    cloudName,
+    folder,
+    publicId,
+    uploadPreset,
+    resourceType,
+  } = signatureData
+
+  const formData = new FormData()
+
+  formData.append('file', file)
+  formData.append('api_key', apiKey)
+  formData.append('timestamp', timestamp)
+  formData.append('signature', signature)
+  formData.append('folder', folder)
+  formData.append('public_id', publicId)
+  formData.append('upload_preset', uploadPreset)
+
+  const uploadResponse = await fetch(
+    `https://api.cloudinary.com/v1_1/${cloudName}/${resourceType}/upload`,
+    {
+      method: 'POST',
+      body: formData,
     }
-  } catch (error) {
-    await deleteLocalFile(fileId).catch(() => {})
-    throw error
+  )
+
+  const uploadData = await uploadResponse.json()
+
+  if (!uploadResponse.ok) {
+    throw new Error(
+      uploadData.error?.message || 'Cloudinary upload failed.'
+    )
+  }
+
+  return {
+    fileUrl: uploadData.secure_url,
+    publicId: uploadData.public_id,
+    resourceType: uploadData.resource_type,
+    fileFormat: uploadData.format || '',
   }
 }
 
+// Add a new resource.
+export const addResource = async ({
+  title,
+  description,
+  file,
+  year,
+  branch,
+  section,
+  subject,
+}) => {
+  const user = auth.currentUser
+
+  if (!user) {
+    throw new Error('Please sign in before uploading.')
+  }
+
+  if (!file) {
+    throw new Error('Please select a file.')
+  }
+
+  if (!year || !branch || !section || !subject) {
+    throw new Error('Please provide all academic details.')
+  }
+
+  if (!title?.trim()) {
+    throw new Error('Please enter a resource title.')
+  }
+
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error('File size must be below 10 MB.')
+  }
+
+  const uploadedFile = await uploadToCloudinary(file, user)
+
+  const resource = {
+    title: title.trim(),
+    description: description?.trim() || '',
+
+    year,
+    branch,
+    section: section.trim(),
+    subject,
+
+    fileUrl: uploadedFile.fileUrl,
+    publicId: uploadedFile.publicId,
+    resourceType: uploadedFile.resourceType,
+    fileFormat: uploadedFile.fileFormat,
+
+    fileName: file.name,
+    fileType: file.type,
+    fileStorage: 'cloudinary',
+
+    ownerId: user.uid,
+    uploaderName:
+      user.displayName || user.email?.split('@')[0] || 'Student',
+
+    createdAt: serverTimestamp(),
+  }
+
+  const result = await addDoc(resourcesCollection, resource)
+
+  return {
+    id: result.id,
+    ...resource,
+    createdAt: new Date().toISOString(),
+  }
+}
+
+// Delete a resource.
 export const deleteResource = async (resource) => {
   const user = auth.currentUser
 
@@ -161,18 +245,47 @@ export const deleteResource = async (resource) => {
     throw new Error('You can only delete your own resources.')
   }
 
-  await deleteDoc(doc(db, 'resources', resource.id))
+  // Cloudinary files must be deleted through the authenticated backend.
+  if (resource.fileStorage === 'cloudinary') {
+    const idToken = await user.getIdToken()
 
-  if (resource.fileId) {
-    await deleteLocalFile(resource.fileId).catch((error) => {
-      console.error('Local file cleanup failed:', error)
+    const response = await fetch('/api/cloudinary-delete', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({
+        resourceId: resource.id,
+      }),
     })
+
+    const data = await response.json()
+
+    if (!response.ok) {
+      throw new Error(data.error || 'Unable to delete resource.')
+    }
+
+    return
   }
 
-  // Clean up files uploaded using the older Firebase Storage method.
+  // Legacy IndexedDB resource.
+  if (resource.fileStorage === 'indexeddb') {
+    await deleteDoc(doc(db, 'resources', resource.id))
+
+    if (resource.fileId) {
+      await deleteLocalFile(resource.fileId).catch((error) => {
+        console.error('Local file cleanup failed:', error)
+      })
+    }
+
+    return
+  }
+
+  // Legacy Firebase Storage resource.
   if (resource.filePath) {
-    await deleteObject(ref(storage, resource.filePath)).catch((error) => {
-      console.error('Legacy file cleanup failed:', error)
-    })
+    await deleteObject(ref(storage, resource.filePath))
   }
+
+  await deleteDoc(doc(db, 'resources', resource.id))
 }

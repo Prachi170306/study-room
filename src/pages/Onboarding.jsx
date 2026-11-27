@@ -1,13 +1,7 @@
-
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { auth, db } from "../firebase/config";
-import {
-  doc,
-  getDoc,
-  setDoc,
-  serverTimestamp
-} from "firebase/firestore";
+import { doc, getDoc, setDoc, serverTimestamp } from "firebase/firestore";
 import "./Onboarding.css";
 
 const ENGINEERING_SUBJECTS = [
@@ -58,7 +52,7 @@ const ENGINEERING_SUBJECTS = [
   "Structural Engineering",
   "Theory of Computation",
   "Thermodynamics",
-  "Web Development"
+  "Web Development",
 ].sort((a, b) => a.localeCompare(b));
 
 function Onboarding() {
@@ -67,11 +61,11 @@ function Onboarding() {
   const [profile, setProfile] = useState({
     fullName: auth.currentUser?.displayName || "",
     college: "",
-    course: "Computer Science and Engineering",
+    branch: "Computer Science and Engineering",
     year: "2nd Year",
     studyGoal: "3 hours",
     studyTime: "Evening",
-    subjects: []
+    subjects: [],
   });
 
   const [subjectSearch, setSubjectSearch] = useState("");
@@ -82,20 +76,20 @@ function Onboarding() {
   const handleChange = (e) => {
     setProfile({
       ...profile,
-      [e.target.name]: e.target.value
+      [e.target.name]: e.target.value,
     });
   };
 
   const filteredSubjects = ENGINEERING_SUBJECTS.filter(
     (subject) =>
       subject.toLowerCase().includes(subjectSearch.trim().toLowerCase()) &&
-      !profile.subjects.includes(subject)
+      !profile.subjects.includes(subject),
   );
 
   const handleSubjectSelect = (subject) => {
     setProfile((previous) => ({
       ...previous,
-      subjects: [...previous.subjects, subject]
+      subjects: [...previous.subjects, subject],
     }));
 
     setSubjectSearch("");
@@ -106,8 +100,8 @@ function Onboarding() {
     setProfile((previous) => ({
       ...previous,
       subjects: previous.subjects.filter(
-        (subject) => subject !== subjectToRemove
-      )
+        (subject) => subject !== subjectToRemove,
+      ),
     }));
   };
 
@@ -137,7 +131,7 @@ function Onboarding() {
         ...profile,
         subjects: profile.subjects.join(", "),
         email: user.email,
-        updatedAt: serverTimestamp()
+        updatedAt: serverTimestamp(),
       };
 
       if (!existingProfile.exists()) {
@@ -148,13 +142,16 @@ function Onboarding() {
 
       const chatProfileRef = doc(db, "chatProfiles", user.uid);
 
-      await setDoc(chatProfileRef, {
-        displayName: profileData.fullName,
-        updatedAt: serverTimestamp()
-      }, { merge: true });
+      await setDoc(
+        chatProfileRef,
+        {
+          displayName: profileData.fullName,
+          updatedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
 
       navigate("/dashboard");
-
     } catch (err) {
       console.error("Profile saving error:", err);
       setError("Unable to save your profile. Please try again.");
@@ -166,8 +163,9 @@ function Onboarding() {
   return (
     <div className="onboarding-container">
       <div className="onboarding-box">
-
-        <h1>Study<span>Room.</span></h1>
+        <h1>
+          Study<span>Room.</span>
+        </h1>
 
         <h2>Welcome to StudyRoom!</h2>
         <p className="onboarding-subtitle">
@@ -175,7 +173,6 @@ function Onboarding() {
         </p>
 
         <form onSubmit={handleSubmit}>
-
           <label>Full Name</label>
           <input
             type="text"
@@ -196,8 +193,8 @@ function Onboarding() {
             required
           />
 
-          <label>Course</label>
-          <select name="course" value={profile.course} onChange={handleChange}>
+          <label>Branch</label>
+          <select name="branch" value={profile.branch} onChange={handleChange}>
             <option>Computer Science and Engineering</option>
             <option>Information Technology</option>
             <option>Artificial Intelligence and ML</option>
@@ -208,7 +205,6 @@ function Onboarding() {
             <option>Chemical Engineering</option>
             <option>Other</option>
           </select>
-
           <label>Current Year</label>
           <select name="year" value={profile.year} onChange={handleChange}>
             <option>1st Year</option>
@@ -247,7 +243,7 @@ function Onboarding() {
           <div className="subject-selector">
             <input
               type="text"
-              placeholder="Search subjects, e.g. Data..."
+              placeholder="Search subjects."
               value={subjectSearch}
               onFocus={() => setDropdownOpen(true)}
               onChange={(e) => {
@@ -271,9 +267,7 @@ function Onboarding() {
                     </button>
                   ))
                 ) : (
-                  <p className="no-subjects">
-                    No matching subjects found.
-                  </p>
+                  <p className="no-subjects">No matching subjects found.</p>
                 )}
               </div>
             )}
@@ -298,18 +292,11 @@ function Onboarding() {
             Search and select multiple subjects. You can remove any selection.
           </small>
 
-          {error && (
-            <p style={{ color: "#f87171" }}>{error}</p>
-          )}
+          {error && <p style={{ color: "#f87171" }}>{error}</p>}
 
-          <button
-            type="submit"
-            className="onboarding-btn"
-            disabled={loading}
-          >
+          <button type="submit" className="onboarding-btn" disabled={loading}>
             {loading ? "Saving Profile..." : "Save Profile & Continue"}
           </button>
-
         </form>
       </div>
     </div>
