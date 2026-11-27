@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { onAuthStateChanged } from 'firebase/auth'
 import { doc, getDoc } from 'firebase/firestore'
 import { auth, db } from '../../../firebase'
@@ -18,9 +18,25 @@ import {
   deleteResource,
 } from '../services/resourceService'
 
+const normalize = (value) => String(value || '').trim()
+
+const uniqueValues = (resources, field) => [
+  ...new Set(
+    resources
+      .map((resource) => normalize(resource[field]))
+      .filter(Boolean)
+  ),
+].sort((a, b) => a.localeCompare(b))
+
 export default function ResourceLibrary() {
   const [search, setSearch] = useState('')
   const [activeFilter, setActiveFilter] = useState('All')
+
+  const [selectedYear, setSelectedYear] = useState('')
+  const [selectedBranch, setSelectedBranch] = useState('')
+  const [selectedSection, setSelectedSection] = useState('')
+  const [selectedSubject, setSelectedSubject] = useState('')
+
   const [resources, setResources] = useState([])
   const [showUpload, setShowUpload] = useState(false)
   const [bookmarks, setBookmarks] = useState([])
@@ -61,11 +77,16 @@ export default function ResourceLibrary() {
         const profileSnapshot = await getDoc(profileRef)
 
         if (!cancelled) {
-          setProfile(
-            profileSnapshot.exists()
-              ? profileSnapshot.data()
-              : null
-          )
+          const studentProfile = profileSnapshot.exists()
+            ? profileSnapshot.data()
+            : null
+
+          setProfile(studentProfile)
+
+          // Default to the student's academic year.
+          if (studentProfile?.year) {
+            setSelectedYear(normalize(studentProfile.year))
+          }
         }
       } catch (err) {
         console.error('Profile loading failed:', err)
@@ -142,23 +163,20 @@ export default function ResourceLibrary() {
   }
 
   const handleDeleteResource = async (resource) => {
-  const previousResources = resources
+    const previousResources = resources
 
-  // Immediately remove the card from the screen.
-  setResources((current) =>
-    current.filter((item) => item.id !== resource.id)
-  )
+    setResources((current) =>
+      current.filter((item) => item.id !== resource.id)
+    )
 
-  try {
-    await deleteResource(resource)
-  } catch (err) {
-    // Restore the resource if deletion fails.
-    setResources(previousResources)
-
-    console.error('Resource deletion failed:', err)
-    alert(err.message || 'Unable to delete resource.')
+    try {
+      await deleteResource(resource)
+    } catch (err) {
+      setResources(previousResources)
+      console.error('Resource deletion failed:', err)
+      alert(err.message || 'Unable to delete resource.')
+    }
   }
-}
 
   const handleUpload = async (resource) => {
     try {
@@ -170,7 +188,59 @@ export default function ResourceLibrary() {
     }
   }
 
-  // Search and filter resources.
+  // Academic filter options.
+  const years = useMemo(
+    () => uniqueValues(resources, 'year'),
+    [resources]
+  )
+
+  const branches = useMemo(
+    () => uniqueValues(resources, 'branch'),
+    [resources]
+  )
+
+  const sections = useMemo(
+    () => uniqueValues(
+      resources.filter(
+        (resource) =>
+          !selectedYear ||
+          normalize(resource.year) === selectedYear
+      ).filter(
+        (resource) =>
+          !selectedBranch ||
+          normalize(resource.branch) === selectedBranch
+      ),
+      'section'
+    ),
+    [resources, selectedYear, selectedBranch]
+  )
+
+  const subjects = useMemo(
+    () => uniqueValues(
+      resources.filter(
+        (resource) =>
+          !selectedYear ||
+          normalize(resource.year) === selectedYear
+      ).filter(
+        (resource) =>
+          !selectedBranch ||
+          normalize(resource.branch) === selectedBranch
+      ).filter(
+        (resource) =>
+          !selectedSection ||
+          normalize(resource.section) === selectedSection
+      ),
+      'subject'
+    ),
+    [
+      resources,
+      selectedYear,
+      selectedBranch,
+      selectedSection,
+    ]
+  )
+
+  // Search and academic filters.
   const filteredResources = resources.filter((resource) => {
     const searchText = search.toLowerCase()
 
@@ -179,20 +249,55 @@ export default function ResourceLibrary() {
       (resource.subject || '').toLowerCase().includes(searchText) ||
       (resource.description || '').toLowerCase().includes(searchText)
 
-    const matchesFilter =
+    const matchesYear =
+      !selectedYear ||
+      normalize(resource.year) === selectedYear
+
+    const matchesBranch =
+      !selectedBranch ||
+      normalize(resource.branch) === selectedBranch
+
+    const matchesSection =
+      !selectedSection ||
+      normalize(resource.section) === selectedSection
+
+    const matchesSubject =
+      !selectedSubject ||
+      normalize(resource.subject) === selectedSubject
+
+    const fileType = resource.fileType || ''
+
+    const matchesFileFilter =
       activeFilter === 'All' ||
       (activeFilter === 'PDF' &&
-        resource.fileType === 'application/pdf') ||
+        (fileType === 'application/pdf' ||
+          resource.fileFormat === 'pdf')) ||
       (activeFilter === 'Images' &&
-        resource.fileType?.startsWith('image/')) ||
+        fileType.startsWith('image/')) ||
       (activeFilter === 'Documents' &&
-        resource.fileType !== 'application/pdf' &&
-        !resource.fileType?.startsWith('image/')) ||
+        fileType !== 'application/pdf' &&
+        !fileType.startsWith('image/')) ||
       (activeFilter === 'Bookmarks' &&
         bookmarks.includes(resource.id))
 
-    return matchesSearch && matchesFilter
+    return (
+      matchesSearch &&
+      matchesYear &&
+      matchesBranch &&
+      matchesSection &&
+      matchesSubject &&
+      matchesFileFilter
+    )
   })
+
+  const resetFilters = () => {
+    setSearch('')
+    setSelectedYear('')
+    setSelectedBranch('')
+    setSelectedSection('')
+    setSelectedSubject('')
+    setActiveFilter('All')
+  }
 
   return (
     <div className="w-full text-white">
@@ -250,6 +355,7 @@ export default function ResourceLibrary() {
         />
 
         <button
+          type="button"
           onClick={() => setShowUpload(true)}
           disabled={!user || profileLoading || !profile}
           className="rounded-lg bg-violet-600 px-5 py-3 font-medium text-white hover:bg-violet-700 disabled:opacity-50"
@@ -258,7 +364,98 @@ export default function ResourceLibrary() {
         </button>
       </div>
 
-      {/* Existing resource filters */}
+      {/* Academic filters */}
+      <div className="mb-6 rounded-xl border border-[#302e43] bg-[#1c1c2b] p-4">
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className="font-semibold text-white">
+            Filter by Academics
+          </h3>
+
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="text-sm text-violet-400 hover:text-violet-300"
+          >
+            Clear all
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {/* Year */}
+          <select
+            value={selectedYear}
+            onChange={(e) => {
+              setSelectedYear(e.target.value)
+              setSelectedSection('')
+              setSelectedSubject('')
+            }}
+            className="rounded-lg border border-[#39364f] bg-[#29263d] p-3 text-white outline-none focus:border-violet-500"
+          >
+            <option value="">All Years</option>
+            {years.map((year) => (
+              <option key={year} value={year}>
+                {year}
+              </option>
+            ))}
+          </select>
+
+          {/* Branch */}
+          <select
+            value={selectedBranch}
+            onChange={(e) => {
+              setSelectedBranch(e.target.value)
+              setSelectedSection('')
+              setSelectedSubject('')
+            }}
+            className="rounded-lg border border-[#39364f] bg-[#29263d] p-3 text-white outline-none focus:border-violet-500"
+          >
+            <option value="">All Branches</option>
+            {branches.map((branch) => (
+              <option key={branch} value={branch}>
+                {branch}
+              </option>
+            ))}
+          </select>
+
+          {/* Section */}
+          <select
+            value={selectedSection}
+            onChange={(e) => {
+              setSelectedSection(e.target.value)
+              setSelectedSubject('')
+            }}
+            className="rounded-lg border border-[#39364f] bg-[#29263d] p-3 text-white outline-none focus:border-violet-500"
+          >
+            <option value="">All Sections</option>
+            {sections.map((section) => (
+              <option key={section} value={section}>
+                {section}
+              </option>
+            ))}
+          </select>
+
+          {/* Subject */}
+          <select
+            value={selectedSubject}
+            onChange={(e) => setSelectedSubject(e.target.value)}
+            className="rounded-lg border border-[#39364f] bg-[#29263d] p-3 text-white outline-none focus:border-violet-500"
+          >
+            <option value="">All Subjects</option>
+            {subjects.map((subject) => (
+              <option key={subject} value={subject}>
+                {subject}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <p className="mt-3 text-xs text-[#aaa5c5]">
+          Your academic year is selected automatically. Choose
+          other filters to explore resources shared by other students.
+        </p>
+      </div>
+
+      {/* File type and bookmark filters */}
       <div className="mb-6 flex flex-wrap gap-2">
         {[
           'All',
@@ -268,6 +465,7 @@ export default function ResourceLibrary() {
           'Bookmarks',
         ].map((filter) => (
           <button
+            type="button"
             key={filter}
             onClick={() => setActiveFilter(filter)}
             className={`rounded-lg px-4 py-2 text-sm ${
@@ -294,18 +492,24 @@ export default function ResourceLibrary() {
           Loading resources...
         </p>
       ) : filteredResources.length > 0 ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredResources.map((resource) => (
-            <ResourceCard
-              key={resource.id}
-              resource={resource}
-              isBookmarked={bookmarks.includes(resource.id)}
-              onToggleBookmark={handleToggleBookmark}
-              onDeleteResource={handleDeleteResource}
-              canDelete={resource.ownerId === user?.uid}
-            />
-          ))}
-        </div>
+        <>
+          <p className="mb-4 text-sm text-[#aaa5c5]">
+            Showing {filteredResources.length} of {resources.length} resources
+          </p>
+
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredResources.map((resource) => (
+              <ResourceCard
+                key={resource.id}
+                resource={resource}
+                isBookmarked={bookmarks.includes(resource.id)}
+                onToggleBookmark={handleToggleBookmark}
+                onDeleteResource={handleDeleteResource}
+                canDelete={resource.ownerId === user?.uid}
+              />
+            ))}
+          </div>
+        </>
       ) : (
         <div className="rounded-xl border border-[#302e43] bg-[#1c1c2b] py-16 text-center">
           <p className="mb-3 text-4xl">📚</p>
@@ -319,7 +523,7 @@ export default function ResourceLibrary() {
           <p className="mt-2 text-sm text-[#aaa5c5]">
             {resources.length === 0
               ? 'Be the first to share a useful study resource.'
-              : 'Try another search or filter.'}
+              : 'Try clearing some filters or changing your search.'}
           </p>
         </div>
       )}
